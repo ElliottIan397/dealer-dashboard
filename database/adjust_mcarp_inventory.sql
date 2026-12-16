@@ -220,8 +220,23 @@ BEGIN
               v_queue_reference :=
                 'INVENTORY-ADJUSTMENT-' || v_transaction_id;
               v_link_ekm_request := false;
-            ELSIF v_requirement_status = 'CANCELLED' THEN
-              v_queue_action := 'LINKED_REQUIREMENT_CANCELLED';
+          ELSIF v_requirement_status = 'CANCELLED'
+             AND v_requirement_reason LIKE '%[INVENTORY_COVERED]%' THEN
+            UPDATE fulfillment_requirements fr
+            SET status = 'PENDING_REVIEW',
+                reason = CONCAT_WS(
+                  ' | ',
+                  NULLIF(fr.reason, ''),
+                  'Reopened after inventory adjustment reduced on-hand to zero'
+                ),
+                updated_at = NOW()
+            WHERE fr.id = v_request.fulfillment_requirement_id;
+          
+            v_requirement_id := v_request.fulfillment_requirement_id;
+            v_queue_action := 'REOPENED_REQUIREMENT';
+          
+          ELSIF v_requirement_status = 'CANCELLED' THEN
+            v_queue_action := 'LINKED_REQUIREMENT_CANCELLED';
             ELSE
               v_queue_action := 'REQUIREMENT_ALREADY_LINKED';
             END IF;
